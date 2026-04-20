@@ -1,20 +1,11 @@
 import sqlite3
 import json
 from datetime import datetime
-import os
 
-# -------------------------------------------------
-# DATABASE PATH (single source of truth)
-# -------------------------------------------------
-DB_PATH = os.path.join("storage", "health_intel.db")
+DB_PATH = "storage/health_intel.db"
 
 
-# -------------------------------------------------
-# INIT DB
-# -------------------------------------------------
 def init_db():
-    os.makedirs("storage", exist_ok=True)
-
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
@@ -30,9 +21,6 @@ def init_db():
     conn.close()
 
 
-# -------------------------------------------------
-# SAVE RESULT
-# -------------------------------------------------
 def save_result(result):
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
@@ -46,9 +34,6 @@ def save_result(result):
     conn.close()
 
 
-# -------------------------------------------------
-# GET ALL RESULTS
-# -------------------------------------------------
 def get_all_results():
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
@@ -59,6 +44,7 @@ def get_all_results():
     conn.close()
 
     results = []
+
     for row in rows:
         item = json.loads(row[0])
         item["created_at"] = row[1]

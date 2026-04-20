@@ -1,6 +1,6 @@
 from fastapi import FastAPI
-from backend.intelligence import run_intelligence_pipeline
-from backend.db import init_db, save_result, get_all_results
+from backend.services.intelligence import run_intelligence_pipeline
+from backend.db.db import init_db, save_result, get_all_results
 import os
 
 app = FastAPI(title="Health Intelligence API")

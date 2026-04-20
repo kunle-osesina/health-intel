@@ -1,56 +1,71 @@
 import streamlit as st
 import requests
 import time
-from datetime import datetime
+import streamlit.components.v1 as components
+
+from entity_graph import build_entity_graph, render_graph
 
 API_URL = "http://127.0.0.1:8000"
 
-st.set_page_config(page_title="Health Intelligence Terminal", layout="wide")
+# =========================================================
+# PAGE CONFIG
+# =========================================================
+st.set_page_config(
+    page_title="Health Intelligence Terminal",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
 
-st.title("🧠 Health Intelligence Terminal")
-st.caption("Regulatory + Clinical Intelligence Timeline")
+# =========================================================
+# SESSION STATE (CRITICAL FOR INTERACTIVITY)
+# =========================================================
+if "selected_entity" not in st.session_state:
+    st.session_state.selected_entity = None
 
 
-# --------------------------
-# ACTIONS
-# --------------------------
-col1, col2 = st.columns(2)
+# =========================================================
+# HEADER
+# =========================================================
+st.markdown("## 🧠 Health Intelligence Terminal")
+st.caption("Regulatory + Clinical Intelligence System")
 
-with col1:
-    if st.button("▶ Run Pipeline + Refresh"):
-        requests.get(f"{API_URL}/run")
-        st.success("Pipeline executed")
-        time.sleep(1)
+
+colA, colB, colC = st.columns([1, 1, 3])
+
+with colA:
+    if st.button("▶ Run Pipeline"):
+        try:
+            requests.get(f"{API_URL}/run")
+            st.success("Pipeline executed")
+            time.sleep(1)
+            st.rerun()
+        except Exception as e:
+            st.error("Backend not reachable")
+
+with colB:
+    if st.button("🔄 Refresh"):
         st.rerun()
 
-with col2:
-    if st.button("🧹 Reset Database"):
-        requests.post(f"{API_URL}/reset")
-        st.success("Database reset")
-        st.rerun()
+with colC:
+    search = st.text_input("🔍 Search events / signals")
 
 
-# --------------------------
-# SEARCH
-# --------------------------
-search = st.text_input("🔍 Search events")
-
-
-# --------------------------
+# =========================================================
 # LOAD DATA
-# --------------------------
+# =========================================================
 def load_data():
     try:
         return requests.get(f"{API_URL}/feed").json()
     except:
         return []
 
+
 data = load_data()
 
 
-# --------------------------
-# FILTERS
-# --------------------------
+# =========================================================
+# SEARCH FILTER
+# =========================================================
 if search:
     data = [
         d for d in data
@@ -58,105 +73,152 @@ if search:
     ]
 
 
-# --------------------------
-# SORT BY TIMESTAMP (NEWEST FIRST)
-# --------------------------
-data.sort(key=lambda x: x["created_at"], reverse=True)
+# =========================================================
+# ENTITY FILTER (CLICK-DRIVEN)
+# =========================================================
+if st.session_state.selected_entity:
+    data = [
+        d for d in data
+        if st.session_state.selected_entity in d["intelligence"]["entities"]
+    ]
 
 
-# --------------------------
-# GROUP BY DATE (TIMELINE CORE)
-# --------------------------
-timeline = {}
-
-for item in data:
-    date = item["created_at"][:10]  # YYYY-MM-DD
-
-    if date not in timeline:
-        timeline[date] = []
-
-    timeline[date].append(item)
+# =========================================================
+# LAYOUT
+# =========================================================
+left, center, right = st.columns([1, 2, 1])
 
 
-# --------------------------
-# ENTITY FILTER STATE
-# --------------------------
-if "filter" not in st.session_state:
-    st.session_state["filter"] = None
+# =========================================================
+# LEFT PANEL (CONTEXT)
+# =========================================================
+with left:
+    st.markdown("### 📌 Context")
+
+    st.markdown("""
+    **Domains**
+    - Oncology AI
+    - Radiology
+    - Clinical Trials
+
+    **Regulators**
+    - EMA
+    - MDR
+    - IVDR
+    """)
+
+    if st.session_state.selected_entity:
+        st.info(f"Filter: {st.session_state.selected_entity}")
+
+        if st.button("❌ Clear Filter"):
+            st.session_state.selected_entity = None
+            st.rerun()
 
 
-if st.session_state["filter"]:
-    timeline_filtered = {}
+# =========================================================
+# CENTER PANEL (INTELLIGENCE FEED)
+# =========================================================
+with center:
+    st.markdown("### 📡 Intelligence Stream")
 
-    for date, items in timeline.items():
-        filtered_items = [
-            i for i in items
-            if st.session_state["filter"] in i["intelligence"]["entities"]
-        ]
-        if filtered_items:
-            timeline_filtered[date] = filtered_items
-
-    timeline = timeline_filtered
-
-
-# --------------------------
-# CLEAR FILTER
-# --------------------------
-if st.session_state["filter"]:
-    if st.button(f"❌ Clear filter: {st.session_state['filter']}"):
-        st.session_state["filter"] = None
-        st.rerun()
-
-
-# --------------------------
-# TIMELINE RENDER
-# --------------------------
-st.subheader("📅 Intelligence Timeline")
-
-if not timeline:
-    st.info("No intelligence data available.")
-else:
-
-    for date, items in timeline.items():
-
-        st.markdown(f"## 📆 {date}")
-
-        for item in items:
+    if not data:
+        st.info("No data available")
+    else:
+        for item in data:
 
             intel = item["intelligence"]
             score = intel["impact_score"]
 
-            # --------------------------
-            # SIGNAL STYLE
-            # --------------------------
+            bar = "█" * score + "░" * (10 - score)
+
             if score >= 8:
-                st.error(f"🔴 {intel['event']}")
+                st.markdown(f"🔴 **{intel['event']}** `{bar}`")
             elif score >= 5:
-                st.warning(f"🟠 {intel['event']}")
+                st.markdown(f"🟠 **{intel['event']}** `{bar}`")
             else:
-                st.info(f"🟢 {intel['event']}")
+                st.markdown(f"🟢 **{intel['event']}** `{bar}`")
 
-            # --------------------------
-            # TIMESTAMP
-            # --------------------------
-            st.caption(f"🕒 {item['created_at']}")
+            st.caption(f"{intel['category']} | Score {score}/10")
 
-            # --------------------------
-            # ENTITIES (CLICKABLE)
-            # --------------------------
-            cols = st.columns(len(intel["entities"]) if intel["entities"] else 1)
+            with st.expander("Details"):
+                st.write("Why it matters:", intel["why_it_matters"])
+                st.write("Action:", intel["recommended_action"])
+                st.write("Entities:", ", ".join(intel["entities"]))
 
-            for i, entity in enumerate(intel["entities"]):
-                with cols[i % len(cols)]:
-                    if st.button(entity, key=f"{entity}_{item['created_at']}"):
-                        st.session_state["filter"] = entity
-                        st.rerun()
 
-            # --------------------------
-            # DETAILS
-            # --------------------------
-            st.write(f"**Impact:** {score}/10")
-            st.write(intel["why_it_matters"])
-            st.write(intel["recommended_action"])
+# =========================================================
+# RIGHT PANEL (ALERTS)
+# =========================================================
+with right:
+    st.markdown("### 🚨 Alerts")
 
+    if not data:
+        st.info("No alerts")
+    else:
+        for item in data:
+
+            alert = item["alert"]
+
+            if alert["alert_level"] == "HIGH":
+                st.error(alert["title"])
+            elif alert["alert_level"] == "MEDIUM":
+                st.warning(alert["title"])
+            else:
+                st.info(alert["title"])
+
+            st.caption(f"Impact: {alert['impact_score']}")
             st.markdown("---")
+
+
+# =========================================================
+# ENTITY SELECTION PANEL (CLICK FILTER)
+# =========================================================
+st.markdown("### 🔎 Entity Explorer (Click to Filter)")
+
+all_entities = set()
+
+for item in data:
+    for e in item["intelligence"]["entities"]:
+        all_entities.add(e)
+
+cols = st.columns(4)
+
+for i, entity in enumerate(sorted(all_entities)):
+
+    with cols[i % 4]:
+        if st.button(entity, key=f"entity_{entity}"):
+
+            st.session_state.selected_entity = entity
+            st.rerun()
+
+
+# =========================================================
+# ENTITY INTELLIGENCE GRAPH
+# =========================================================
+st.markdown("### 🌐 Entity Intelligence Graph")
+
+graph_col1, graph_col2 = st.columns([1, 3])
+
+with graph_col1:
+
+    generate = st.button("Generate Graph")
+
+    st.caption("Visualize entity-event relationships")
+
+    if st.session_state.selected_entity:
+        st.info(f"Focused on: {st.session_state.selected_entity}")
+
+with graph_col2:
+
+    if generate:
+
+        if not data:
+            st.warning("No data available for graph")
+        else:
+            G = build_entity_graph(data)
+            path = render_graph(G)
+
+            with open(path, "r", encoding="utf-8") as f:
+                html = f.read()
+
+            components.html(html, height=650, scrolling=True)
